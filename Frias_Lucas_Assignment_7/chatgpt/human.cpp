@@ -6,33 +6,31 @@
  *  EECS 348 ASSIGNMENT 7
  *  By Lucas Frias
  *  Description: Runs SQL commands querying info on students.
- *  Inputs: N/A (requires SQL files in CWD)
+ *  Inputs: N/A (the data from Assignment7SQLTables.zip is embedded below)
  *  Output: stdout of values and changes.
  *  Collaborators: Chat GPT 6.0 generating the initial file, nothing further.
+ *    Claude (Opus 5.5, through Claude Code): corrected queries 3 and 5, embedded
+ *    the five tables in this file, and moved the code to MySQL Connector/C++.
+ *    Blocks Claude wrote or changed are marked "Claude:" in the comments.
  *  Author: Lucas Scott Frias (from GPT 6.0)
- *  Created 11/25/2026
+ *  Created 11/25/2026, revised 11/29/2026
  *
- * Requirements:
- *   - Extract Assignment7SQLTables.zip first.
- *   - The five .SQL files should be in ./Assignment7_SQL_tables/
- *   - Install MariaDB Connector/C++ and compile with its include/library flags.
- *
- * Example compile command (adjust for your installation):
- *   g++ -std=c++17 Assignment7.cpp -o Assignment7 \
- *       $(mariadb_config --cflags --libs) -lmariadbcpp
- *
- * Some installations provide a different pkg-config / linker command for
- * MariaDB Connector/C++; use the command supplied with your installation.
+ * Compile on the cycle servers with:
+ *   g++ Assignment7.cpp -o Assignment7 -lmysqlcppconn
  */
 
-#include <mariadb/conncpp.hpp>
+// Claude: MySQL Connector/C++ headers named in the assignment instructions
+#include <mysql_driver.h>
+#include <mysql_connection.h>
+#include <cppconn/statement.h>
+#include <cppconn/resultset.h>
+#include <cppconn/resultset_metadata.h> // column names and counts for printing
+#include <cppconn/exception.h>
 
 #include <algorithm>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <memory>
-#include <regex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -48,6 +46,115 @@
 // BOB NORBERT'S actual new ZIP code before running the program.
 #define BOB_NEW_ZIP "66214"
 
+// Claude: the five supplied SQL scripts, embedded so no outside files are needed.
+// Each script drops its old table, creates it again, and inserts the supplied
+// rows. The only change from the zip is the 7 at the end of each table name.
+
+// Claude: Student7 table definition and rows
+const char* const STUDENT_SQL = R"SQL(
+Drop TABLE IF EXISTS Student7;
+CREATE TABLE Student7 (StdNo CHAR(11), StdFirstName VARCHAR(50), StdLastName VARCHAR(50), StdCity VARCHAR(50), StdState CHAR(2), StdZip CHAR(10), StdMajor CHAR(6), StdClass	CHAR(6), StdGPA	DECIMAL(3,2) DEFAULT 0,	PRIMARY KEY (StdNo));
+INSERT INTO Student7 (StdNo, StdFirstName, StdLastName, StdCity, StdState, StdMajor, StdClass, StdGPA, StdZip) VALUES ('123-45-6789', 'HOMER', 'WELLS', 'SEATTLE', 'WA', 'IS', 'FR', 3.00, '98121-1111');
+INSERT INTO Student7 (StdNo, StdFirstName, StdLastName, StdCity, StdState, StdMajor, StdClass, StdGPA, StdZip) VALUES ('124-56-7890', 'BOB', 'NORBERT', 'BOTHELL', 'WA', 'FIN', 'JR', 2.70, '98011-2121');
+INSERT INTO Student7 (StdNo, StdFirstName, StdLastName, StdCity, StdState, StdMajor, StdClass, StdGPA, StdZip) VALUES ('234-56-7890', 'CANDY', 'KENDALL', 'TACOMA', 'WA', 'ACCT', 'JR', 3.50, '99042-3321');
+INSERT INTO Student7 (StdNo, StdFirstName, StdLastName, StdCity, StdState, StdMajor, StdClass, StdGPA, StdZip) VALUES ('345-67-8901', 'WALLY', 'KENDALL', 'SEATTLE', 'WA', 'IS', 'SR', 2.80, '98123-1141');
+INSERT INTO Student7 (StdNo, StdFirstName, StdLastName, StdCity, StdState, StdMajor, StdClass, StdGPA, StdZip) VALUES ('456-78-9012', 'JOE', 'ESTRADA', 'SEATTLE', 'WA', 'FIN', 'SR', 3.20, '98121-2333');
+INSERT INTO Student7 (StdNo, StdFirstName, StdLastName, StdCity, StdState, StdMajor, StdClass, StdGPA, StdZip) VALUES ('567-89-0123', 'MARIAH', 'DODGE', 'SEATTLE', 'WA', 'IS', 'JR', 3.60, '98114-0021');
+INSERT INTO Student7 (StdNo, StdFirstName, StdLastName, StdCity, StdState, StdMajor, StdClass, StdGPA, StdZip) VALUES ('678-90-1234', 'TESS', 'DODGE', 'REDMOND', 'WA', 'ACCT', 'SO', 3.30, '98116-2344');
+INSERT INTO Student7 (StdNo, StdFirstName, StdLastName, StdCity, StdState, StdMajor, StdClass, StdGPA, StdZip) VALUES ('789-01-2345', 'ROBERTO', 'MORALES', 'SEATTLE', 'WA', 'FIN', 'JR', 2.50, '98121-2212');
+INSERT INTO Student7 (StdNo, StdFirstName, StdLastName, StdCity, StdState, StdMajor, StdClass, StdGPA, StdZip) VALUES ('876-54-3210', 'CRISTOPHER', 'COLAN', 'SEATTLE', 'WA', 'IS', 'SR', 4.00, '98114-1332');
+INSERT INTO Student7 (StdNo, StdFirstName, StdLastName, StdCity, StdState, StdMajor, StdClass, StdGPA, StdZip) VALUES ('890-12-3456', 'LUKE', 'BRAZZI', 'SEATTLE', 'WA', 'IS', 'SR', 2.20, '98116-0021');
+INSERT INTO Student7 (StdNo, StdFirstName, StdLastName, StdCity, StdState, StdMajor, StdClass, StdGPA, StdZip) VALUES ('901-23-4567', 'WILLIAM', 'PILGRIM', 'BOTHELL', 'WA', 'IS', 'SO', 3.80, '98113-1885');
+)SQL";
+
+// Claude: Faculty7 table definition and rows
+const char* const FACULTY_SQL = R"SQL(
+Drop table if exists Faculty7;
+CREATE TABLE Faculty7 (FacNo	CHAR(11), FacFirstName VARCHAR(30), FacLastName	VARCHAR(30), FacCity VARCHAR(30),FacState CHAR(2), FacDept CHAR(10), FacRank CHAR(4), FacSalary	DECIMAL(10,2), FacSupervisor CHAR(11), FacHireDate	DATE, FacZipCode CHAR(10), PRIMARY KEY (FacNo));
+INSERT INTO Faculty7 (FacNo, FacFirstName, FacLastName, FacCity, FacState, FacDept, FacRank, FacSalary, FacSupervisor, FacHireDate, FacZipCode) VALUES ('543-21-0987', 'VICTORIA', 'EMMANUEL', 'BOTHELL', 'WA', 'MS','PROF', 120000.0, NULL, '2008-04-15', '98011-2242');
+INSERT INTO Faculty7 (FacNo, FacFirstName, FacLastName, FacCity, FacState, FacDept, FacRank, FacSalary, FacSupervisor, FacHireDate, FacZipCode) VALUES ('765-43-2109', 'NICKI', 'MACON', 'BELLEVUE', 'WA', 'FIN', 'PROF', 65000.00, NULL, '2009-04-11', '98015-9945');
+INSERT INTO Faculty7 (FacNo, FacFirstName, FacLastName, FacCity, FacState, FacDept, FacRank, FacSalary, FacSupervisor, FacHireDate, FacZipCode) VALUES ('654-32-1098', 'LEONARD', 'FIBON', 'SEATTLE', 'WA', 'MS', 'ASSC', 70000.00, '543-21-0987', '2006-05-01', '98121-0094');
+INSERT INTO Faculty7 (FacNo, FacFirstName, FacLastName, FacCity, FacState, FacDept, FacRank, FacSalary, FacSupervisor, FacHireDate, FacZipCode) VALUES ('098-76-5432', 'LEONARD', 'VINCE', 'SEATTLE', 'WA', 'MS', 'ASST', 35000.00, '654-32-1098', '2007-04-10', '98111-9921');
+INSERT INTO Faculty7 (FacNo, FacFirstName, FacLastName, FacCity, FacState, FacDept, FacRank, FacSalary, FacSupervisor, FacHireDate, FacZipCode) VALUES ('876-54-3210', 'CRISTOPHER', 'COLAN', 'SEATTLE', 'WA', 'MS', 'ASST', 40000.00, '654-32-1098', '2011-03-01', '98114-1332');
+INSERT INTO Faculty7 (FacNo, FacFirstName, FacLastName, FacCity, FacState, FacDept, FacRank, FacSalary, FacSupervisor, FacHireDate, FacZipCode) VALUES ('987-65-4321', 'JULIA', 'MILLS', 'SEATTLE', 'WA', 'FIN', 'ASSC', 75000.00, '765-43-2109', '2012-03-15', '98114-9954');
+)SQL";
+
+// Claude: Course7 table definition and rows
+const char* const COURSE_SQL = R"SQL(
+Drop table if exists Course7;
+CREATE TABLE Course7 (CourseNo CHAR(6), CrsDesc VARCHAR(50), CrsUnits INTEGER, PRIMARY KEY (CourseNo));
+INSERT INTO Course7 (CourseNo, CrsDesc, CrsUnits) VALUES ('FIN300', 'FUNDAMENTALS OF FINANCE', 4);
+INSERT INTO Course7 (CourseNo, CrsDesc, CrsUnits) VALUES ('FIN450', 'PRINCIPLES OF INVESTMENTS', 4);
+INSERT INTO Course7 (CourseNo, CrsDesc, CrsUnits) VALUES ('FIN480', 'CORPORATE FINANCE', 4);
+INSERT INTO Course7 (CourseNo, CrsDesc, CrsUnits) VALUES ('IS320', 'FUNDAMENTALS OF BUSINESS PROGRAMMING', 4);
+INSERT INTO Course7 (CourseNo, CrsDesc, CrsUnits) VALUES ('IS460', 'SYSTEMS ANALYSIS', 4);
+INSERT INTO Course7 (CourseNo, CrsDesc, CrsUnits) VALUES ('IS470', 'BUSINESS DATA COMMUNICATIONS', 4);
+INSERT INTO Course7 (CourseNo, CrsDesc, CrsUnits) VALUES ('IS480', 'FUNDAMENTALS OF DATABASE MANAGEMENT', 4);
+)SQL";
+
+// Claude: Enrollment7 table definition and rows
+const char* const ENROLLMENT_SQL = R"SQL(
+Drop table if exists Enrollment7;
+CREATE TABLE Enrollment7 (OfferNo INTEGER, StdNo CHAR(11), EnrGrade DECIMAL(3,2), PRIMARY KEY (OfferNo, StdNo));
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (1234, '123-45-6789', 3.30);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (1234, '234-56-7890', 3.50);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (1234, '345-67-8901', 3.20);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (1234, '456-78-9012', 3.10);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (1234, '567-89-0123', 3.80);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (1234, '678-90-1234', 3.40);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (4321, '123-45-6789', 3.50);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (4321, '124-56-7890', 3.20);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (4321, '789-01-2345', 3.50);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (4321, '876-54-3210', 3.10);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (4321, '890-12-3456', 3.40);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (4321, '901-23-4567', 3.10);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (5555, '123-45-6789', 3.20);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (5555, '124-56-7890', 2.70);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (5678, '123-45-6789', 3.20);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (5678, '234-56-7890', 2.80);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (5678, '345-67-8901', 3.30);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (5678, '456-78-9012', 3.40);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (5678, '567-89-0123', 2.60);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (5679, '123-45-6789', 2.00);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (5679, '124-56-7890', 3.70);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (5679, '678-90-1234', 3.30);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (5679, '789-01-2345', 3.80);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (5679, '890-12-3456', 2.90);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (5679, '901-23-4567', 3.10);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (6666, '234-56-7890', 3.10);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (6666, '567-89-0123', 3.60);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (7777, '876-54-3210', 3.40);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (7777, '890-12-3456', 3.70);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (7777, '901-23-4567', 3.40);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (9876, '124-56-7890', 3.50);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (9876, '234-56-7890', 3.20);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (9876, '345-67-8901', 3.20);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (9876, '456-78-9012', 3.40);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (9876, '567-89-0123', 2.60);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (9876, '678-90-1234', 3.30);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (9876, '901-23-4567', 4.00);
+INSERT INTO Enrollment7 (OfferNO, StdNo, EnrGrade) VALUES (1111, '901-23-4567', 0.00);
+)SQL";
+
+// Claude: Offering7 table definition and rows
+const char* const OFFERING_SQL = R"SQL(
+Drop table if exists Offering7;
+CREATE TABLE Offering7 (OfferNo INTEGER, CourseNo CHAR(6), OffTerm CHAR(6), OffYear INTEGER, OffLocation VARCHAR(30), OffTime VARCHAR(10), FacNo CHAR(11), OffDays CHAR(6) DEFAULT 'MW', PRIMARY KEY (OfferNo));
+INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime, FacNo, OffDays) VALUES (1111, 'IS320', 'SUMMER', 2020, 'BLM302', '10:30:00', NULL, 'MW');
+INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime, FacNo, OffDays) VALUES (1234, 'IS320', 'FALL', 2019, 'BLM302', '10:30:00', '098-76-5432', 'MW');
+INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime, FacNo, OffDays) VALUES (2222, 'IS460', 'SUMMER', 2019, 'BLM412', '13:30:00', NULL, 'TTH');
+INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime, FacNo, OffDays) VALUES (3333, 'IS320', 'SPRING', 2020, 'BLM214', '08:30:00', '098-76-5432', 'MW');
+INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime, FacNo, OffDays) VALUES (4321, 'IS320', 'FALL', 2019, 'BLM214', '15:30:00', '098-76-5432', 'TTH');
+INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime, FacNo, OffDays) VALUES (4444, 'IS320', 'WINTER', 2020, 'BLM302', '15:30:00', '543-21-0987', 'TTH');
+INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime, FacNo, OffDays) VALUES (5555, 'FIN300', 'WINTER', 2020, 'BLM207', '08:30:00', '765-43-2109', 'MW');
+INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime, FacNo, OffDays) VALUES (5678, 'IS480', 'WINTER', 2020, 'BLM302', '10:30:00', '987-65-4321', 'MW');
+INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime, FacNo, OffDays) VALUES (5679, 'IS480', 'SPRING', 2020, 'BLM412', '15:30:00', '876-54-3210', 'TTH');
+INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime, FacNo, OffDays) VALUES (6666, 'FIN450', 'WINTER', 2020, 'BLM212', '10:30:00', '987-65-4321', 'TTH');
+INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime, FacNo, OffDays) VALUES (7777, 'FIN480', 'SPRING', 2020, 'BLM305', '13:30:00', '765-43-2109', 'MW');
+INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime, FacNo, OffDays) VALUES (8888, 'IS320', 'SUMMER', 2020, 'BLM405', '13:30:00', '654-32-1098', 'MW');
+INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime, FacNo, OffDays) VALUES (9876, 'IS460', 'SPRING', 2020, 'BLM307', '13:30:00', '654-32-1098', 'TTH');
+)SQL";
+
 class Assignment7 {
     //assignment7 class, the basic driver class for the assignment.
     //this acts as a facade for our class.
@@ -55,43 +162,11 @@ private:
     sql::Driver* driver; //makes the main sql driver
     std::unique_ptr<sql::Connection> connection; //make a pointer for our connection
 
-    const std::string scriptDirectory = "Assignment7_SQL_tables/"; //define sql directory
-
-    // Read one supplied SQL script and rename every table identifier.
-    std::string readAndRenameScript(const std::string& fileName,
-                                    const std::string& tableName) {
-        //try to open a file stream with the given input
-        std::ifstream input(scriptDirectory + fileName);
-
-        if (!input) {
-            //this doesn't work, the file path doesn't exist or something
-            throw std::runtime_error(
-                "Cannot open " + scriptDirectory + fileName +
-                ". Extract the ZIP and check the folder name.");
-        }
-
-        std::ostringstream buffer;
-        //make a buffer, read the file into the buffer
-        buffer << input.rdbuf();
-        std::string contents = buffer.str();
-
-        // Match whole words, case-insensitively, so Student becomes Student7,
-        // without accidentally changing a longer identifier.
-
-        //this code is some weird regexing that ChatGPT needs to continue in order to access
-        //SQL data safely, by the whole name
-        const std::regex tablePattern("\\b" + tableName + "\\b",
-                                      std::regex_constants::icase);
-        return std::regex_replace(contents, tablePattern, tableName + "7");
-    }
-
-    // Execute each semicolon-terminated statement in a supplied SQL file.
-
-    void createAndLoadTable(const std::string& fileName,
+    // Execute each semicolon-terminated statement in an embedded SQL script.
+    // Claude: takes the script text itself instead of a file to read
+    void createAndLoadTable(const std::string& script,
                             const std::string& tableName) {
-        //loads the script, and runs it
-        const std::string script = readAndRenameScript(fileName, tableName);
-        //make a script statement
+        //put the script in a stream so it can be split at each semicolon
         std::stringstream statements(script);
     
         std::string statementText;
@@ -221,37 +296,27 @@ private:
 public:
     Assignment7() : driver(nullptr) {
         //this is the arity of when we don't have an init method
-        driver = sql::mariadb::get_driver_instance();
+        driver = get_driver_instance(); // Claude: MySQL driver
         
-        //now lets make the URL connection from our host locally inside
-        const std::string url =
-            "jdbc:mariadb://" DB_HOST ":3306/" DB_NAME;
-
-        //set up the properties of the username and password
-        sql::Properties properties;
-        properties["user"] = DB_USER;
-        properties["password"] = DB_PASSWORD;
-
-        //sets up some config to reset the values and allow for changes to happen instantly
-        connection.reset(driver->connect(url, properties));
+        // Claude: log in to the server over TCP, then select our database
+        connection.reset(driver->connect("tcp://" DB_HOST ":3306",
+                                         DB_USER, DB_PASSWORD));
+        connection->setSchema(DB_NAME);
+        //save each change as soon as its statement runs
         connection->setAutoCommit(true);
     }
 
     void run() {
         //run, the main loop
-        std::cout << "Connected to MariaDB.\n\n";
+        std::cout << "Connected to MySQL.\n\n";
         std::cout << "Creating and loading the five Assignment 7 tables...\n";
 
-        // The supplied SQL files contain DROP, CREATE, and INSERT statements.
-        // Only the table names are changed; the supplied data is preserved.
-        // to this effet, this is better than what claude does, and is more tacit. 
-        // kept all of this functionality because its beteter:w
-        //
-        createAndLoadTable("student.SQL", "Student");
-        createAndLoadTable("faculty.SQL", "Faculty");
-        createAndLoadTable("course.SQL", "Course");
-        createAndLoadTable("enrollment.SQL", "Enrollment");
-        createAndLoadTable("offering.SQL", "Offering");
+        // Claude: run each embedded script to drop, create, and fill its table
+        createAndLoadTable(STUDENT_SQL, "Student");
+        createAndLoadTable(FACULTY_SQL, "Faculty");
+        createAndLoadTable(COURSE_SQL, "Course");
+        createAndLoadTable(ENROLLMENT_SQL, "Enrollment");
+        createAndLoadTable(OFFERING_SQL, "Offering");
 
         //this instruction is good, we're just getting IS majors
         runQuery(
@@ -268,13 +333,13 @@ public:
             "FROM Enrollment7 "
             "GROUP BY StdNo "
             "HAVING COUNT(DISTINCT OfferNo) > 2");
-        //this is just a simple selector
+        //this is just a simple selector (Claude: restored the space before FROM)
         runQuery(
             3,
             "List the first and last names of all professors from the Faculty "
             "table who have been employed for more than 15 years as of 2025, "
             "including those hired in 2010 or earlier.",
-            "SELECT FacFirstName, FacLastName"
+            "SELECT FacFirstName, FacLastName "
             "FROM Faculty7 "
             "WHERE FacHireDate <= '2010-12-31'");
         //simple query specifying the range of year and season
@@ -286,14 +351,14 @@ public:
             "FROM Offering7 "
             "WHERE UPPER(OffTerm) = 'SUMMER' AND OffYear = 2020");
         //this one is also chill, we just do a zipcode.
-        //slightly changed to remove ambiguity from like
+        //Claude: uses LIKE because zips are stored as ZIP+4 (e.g. 98114-1332)
         runQuery(
             5,
             "List the first and last names of all professors from the Faculty "
             "table who live in Zip code 98114.",
             "SELECT FacFirstName, FacLastName "
             "FROM Faculty7 "
-            "WHERE FacZipCode = '98114'");
+            "WHERE FacZipCode LIKE '98114%'");
         //get the second GPA through deliminating the results, smart
         runQuery(
             6,
@@ -420,7 +485,7 @@ int main() {
     } catch (sql::SQLException& error) {
         //if there's an error, display it and refuse to run
         //then return 1
-        std::cerr << "MariaDB error: " << error.what()
+        std::cerr << "MySQL error: " << error.what()
                   << "\nError code: " << error.getErrorCode()
                   << "\nSQL state: " << error.getSQLState() << '\n';
         return 1;
