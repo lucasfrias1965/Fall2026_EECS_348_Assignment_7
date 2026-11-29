@@ -270,6 +270,7 @@ Now, we finally have a compilied program. It doesn't do anything without the SQL
 // Overland Park has multiple ZIP codes. Replace this placeholder with
 // BOB NORBERT'S actual new ZIP code before running the program.
 #define BOB_NEW_ZIP "REPLACE_WITH_BOBS_NEW_ZIP```
+```
 
 Just funny that AI checked the ZIP code but couldn't understand the string passing for Maria DB. I included 66214 as my zip since that's mine where I live in OP.
 
