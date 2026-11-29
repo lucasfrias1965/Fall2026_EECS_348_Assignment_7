@@ -20,6 +20,9 @@
  */
 
 // Claude: MySQL Connector/C++ headers named in the assignment instructions
+
+//like claude added at my request, we now will use the specified mysql header and connection
+//requirements, these includes all map towards things we need
 #include <mysql_driver.h>
 #include <mysql_connection.h>
 #include <cppconn/statement.h>
@@ -27,6 +30,7 @@
 #include <cppconn/resultset_metadata.h> // column names and counts for printing
 #include <cppconn/exception.h>
 
+//includes a bunch of utilized C++ stdlib libraries for runtime
 #include <algorithm>
 #include <iomanip>
 #include <iostream>
@@ -36,7 +40,10 @@
 #include <string>
 #include <vector>
 
-//database, uses password in macro here
+//here i include my login, password, etc in a macro
+//for runtime modularity. this makes it easier
+//to change and modify, and was actually part
+//of my initial prompt hehehe
 #define DB_HOST "mysql.eecs.ku.edu"
 #define DB_USER "348f26_l382f965"
 #define DB_PASSWORD "gaumanp6rQxG"
@@ -44,7 +51,14 @@
 
 // Overland Park has multiple ZIP codes. Replace this placeholder with
 // BOB NORBERT'S actual new ZIP code before running the program.
+
+//here's the zip code input
 #define BOB_NEW_ZIP "66214"
+
+
+//claude now unceremoniously will recreate all the database files from scratch!!! yay!!!!
+//this code is just monotonously copying Assignment7Tables.zip's contents into memory
+//for execution when zhe grades this.
 
 // Claude: the five supplied SQL scripts, embedded so no outside files are needed.
 // Each script drops its old table, creates it again, and inserts the supplied
@@ -157,18 +171,30 @@ INSERT INTO Offering7 (OfferNo, CourseNo, OffTerm, OffYear, OffLocation, OffTime
 
 class Assignment7 {
     //assignment7 class, the basic driver class for the assignment.
-    //this acts as a facade for our class.
+    //this acts as a facade for our entire assignment, 
+    //and controls SQL and the memory that we have. 
+
 private:
     sql::Driver* driver; //makes the main sql driver
     std::unique_ptr<sql::Connection> connection; //make a pointer for our connection
 
+
+    //previous chatgpt took each command and ran it from the SQL file
+    //here, we just do the same thing but with our
+    //SQL statement which already exists, no weird processing necessary!!
+
     // Execute each semicolon-terminated statement in an embedded SQL script.
     // Claude: takes the script text itself instead of a file to read
+
+    //basically, takes a table and the loooong SQL string and returns a table
+    //which exists within our connection to the mysql server
+    //running on ku's servers.
+
     void createAndLoadTable(const std::string& script,
                             const std::string& tableName) {
         //put the script in a stream so it can be split at each semicolon
         std::stringstream statements(script);
-    
+        //we send this to connections 
         std::string statementText;
         
         //create a unique pointer to the staetment from our connection
@@ -177,20 +203,24 @@ private:
 
         //while we can still get a line where the statement doesn't terminate by ;
         while (std::getline(statements, statementText, ';')) {
-            // Ignore blank statements.
+            // remove all of those blank statements
+            
+            //if the string is all whitespace, just continue
             if (statementText.find_first_not_of(" \t\r\n") ==
                 std::string::npos) {
+                //npos is basically the null term \0, and first not of checks every char within thestr. 
                 continue;
             }
             //if the statement isn't empty, execute it
             statement->execute(statementText);
         }
 
-        //loaded the table, display it
+        //give some feedback for our poor user
         std::cout << "Created and loaded " << tableName << "7.\n";
     }
 
-    // Print a result set in a simple table format.
+    //print result, given a result set from our sql command
+    //show it to the world.
     void printResult(sql::ResultSet* result) {
         //print the result from a row of unique pointers
         std::unique_ptr<sql::ResultSet> rows(result);
@@ -216,7 +246,7 @@ private:
         std::vector<std::vector<std::string>> data;
         //while there is still another row
         while (rows->next()) {
-
+            //make a row vector string, and then keep pushing back values for our info and data
             std::vector<std::string> row;
             for (unsigned int column = 1; column <= columnCount; column++) {
                 row.push_back(rows->isNull(column)
@@ -226,6 +256,7 @@ private:
                 widths[column - 1] =
                     std::max(widths[column - 1], row.back().length());
             }
+            //push back tdata into the row
             data.push_back(row);
         }
         //fix by lucas -> made this not do lambda scope capturing because it's confusing and uncessary
@@ -271,9 +302,11 @@ private:
         }
     }
 
-    // Display the query number, assignment wording, and returned table.
+    // runs a query, while displaying information about it that
+    //would make doctor j very very proud
     void runQuery(int number, const std::string& description,
                   const std::string& query) {
+
         //print the number and discrpintion, then create a pointer for the
         //statement from the string
         std::cout << "\n" << number << ". " << description << "\n";
@@ -284,7 +317,9 @@ private:
         printResult(statement->executeQuery(query));
     }
 
-    // Execute an INSERT or UPDATE statement that does not return rows.
+    //runs an update, sets an element but does not actually do any displaying
+    //pretty much just a mask for doing statement->executeUpdate() for our
+    //given connection
     void runUpdate(const std::string& sqlText) {
         //make a unique pointer, and then execute that statement
         std::unique_ptr<sql::Statement> statement(
@@ -294,8 +329,9 @@ private:
     }
 
 public:
+    //this is our init method basically just getting everything set up
     Assignment7() : driver(nullptr) {
-        //this is the arity of when we don't have an init method
+        //this is the arity of when we don't have an init parameter
         driver = get_driver_instance(); // Claude: MySQL driver
         
         // Claude: log in to the server over TCP, then select our database
@@ -312,6 +348,7 @@ public:
         std::cout << "Creating and loading the five Assignment 7 tables...\n";
 
         // Claude: run each embedded script to drop, create, and fill its table
+        //just create and load the tables
         createAndLoadTable(STUDENT_SQL, "Student");
         createAndLoadTable(FACULTY_SQL, "Faculty");
         createAndLoadTable(COURSE_SQL, "Course");
